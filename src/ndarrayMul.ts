@@ -1,27 +1,42 @@
 import ndarray from '@stdlib/ndarray-ctor';
+import dgemm from '@stdlib/blas/base/dgemm/lib/index.js';
 import type { ndarray as NdArray } from '@stdlib/types/ndarray';
 
-// Matrix multiplication: (m x n) * (n x p) = (m x p)
+// Matrix multiplication: (m x k) * (k x n) = (m x n)
 export function mulNdarray(x: NdArray, y: NdArray): NdArray {
   if (x.shape[1] !== y.shape[0]) {
     throw new Error('Input arrays must have compatible shapes for multiplication');
   }
 
-  const rows = x.shape[0];
-  const cols = y.shape[1];
-  const out = new Float64Array(rows * cols);
-  for (let i = 0; i < rows; i++) {
-    for (let j = 0; j < cols; j++) {
-      let sum = 0;
-      for (let k = 0; k < x.shape[1]; k++) {
-        sum +=
-          (x as unknown as { get: (i: number, j: number) => number }).get(i, k) *
-          (y as unknown as { get: (i: number, j: number) => number }).get(k, j);
-      }
-      out[i * cols + j] = sum;
-    }
-  }
-  return ndarray('float64', out, [rows, cols], [cols, 1], 0, 'row-major');
+  const M = x.shape[0];
+  const K = x.shape[1];
+  const N = y.shape[1];
+  const out = new Float64Array(M * N);
+
+  // C = 1.0 * x * y + 0.0 * C
+  dgemm.ndarray(
+    'no-transpose',
+    'no-transpose',
+    M,
+    N,
+    K,
+    1.0,
+    x.data as Float64Array,
+    x.strides[0],
+    x.strides[1],
+    x.offset,
+    y.data as Float64Array,
+    y.strides[0],
+    y.strides[1],
+    y.offset,
+    0.0,
+    out,
+    N,
+    1,
+    0,
+  );
+
+  return ndarray('float64', out, [M, N], [N, 1], 0, 'row-major');
 }
 
 // --- Demo ---

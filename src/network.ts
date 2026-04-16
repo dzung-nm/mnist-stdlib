@@ -10,7 +10,7 @@ import { transpose } from './transpose.ts';
 import type { TrainingItem, TestItem } from './loadMNIST.ts';
 import { loadMNISTFormatted } from './loadMNIST.ts';
 import { shuffled } from './shuffle.ts';
-import { inPlaceAdd } from './inPlaceAdd.ts';
+import { inPlaceAdd, inPlaceSub } from './inPlaceOps.ts';
 
 type NetworkOptions = {
   sizes: number[];
@@ -52,7 +52,7 @@ class Network {
     });
   }
 
-  backPropagate(x: NdArray, y: NdArray, nablas: { nabla_b: NdArray[], nabla_w: NdArray[] }) {
+  backPropagate(x: NdArray, y: NdArray, nablas: { nabla_b: NdArray[]; nabla_w: NdArray[] }) {
     const { nabla_b, nabla_w } = nablas;
 
     // feedforward
@@ -94,8 +94,8 @@ class Network {
 
     for (let i = 0; i < this.biases.length; i++) {
       const etaOverBatchSize = eta / miniBatch.length;
-      inPlaceAdd(this.biases[i], ndarrayMap(nabla_b[i], (v) => -v * etaOverBatchSize));
-      inPlaceAdd(this.weights[i], ndarrayMap(nabla_w[i], (v) => -v * etaOverBatchSize));
+      inPlaceSub(this.biases[i], ndarrayMap(nabla_b[i], (v) => v * etaOverBatchSize));
+      inPlaceSub(this.weights[i], ndarrayMap(nabla_w[i], (v) => v * etaOverBatchSize));
     }
   }
 

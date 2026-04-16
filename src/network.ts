@@ -1,7 +1,7 @@
 import ndarray from '@stdlib/ndarray-ctor';
 import type { ndarray as NdArray } from '@stdlib/types/ndarray';
 
-import { sigmoid, sigmoidPrime, ndarrayMap } from './sigmoid.ts';
+import { sigmoid, sigmoidPrime } from './sigmoid.ts';
 import { boxMullerRandom } from './boxMuller.ts';
 import { createZeroCopy } from './zerosCopy.ts';
 import { Subtract, Hadamard } from './ndarrayOps.ts';
@@ -10,7 +10,8 @@ import { transpose } from './transpose.ts';
 import type { TrainingItem, TestItem } from './loadMNIST.ts';
 import { loadMNISTFormatted } from './loadMNIST.ts';
 import { shuffled } from './shuffle.ts';
-import { inPlaceAdd, inPlaceSub } from './inPlaceOps.ts';
+import { inPlaceAdd, inPlaceSub, inPlaceMul } from './inPlaceOps.ts';
+import { inPlaceMap } from './inPlaceMap.ts';
 
 type NetworkOptions = {
   sizes: number[];
@@ -69,7 +70,8 @@ class Network {
     // backward pass
     const lastActivation = activations[activations.length - 1];
     const lastZ = zs[zs.length - 1];
-    let delta = Hadamard(Subtract(lastActivation, y), sigmoidPrime(lastZ));
+    let delta = Subtract(lastActivation, y);
+    inPlaceMul(delta, sigmoidPrime(lastZ));
 
     for (let l = this.numLayers - 2; l >= 0; l--) {
       inPlaceAdd(nabla_b[l], delta);
@@ -80,7 +82,7 @@ class Network {
         const wT = transpose(this.weights[l]);
         delta = mulNdarray(wT, delta);
         const zPrev = zs[l - 1];
-        delta = Hadamard(delta, sigmoidPrime(zPrev));
+        inPlaceMul(delta, sigmoidPrime(zPrev));
       }
     }
   }
@@ -94,8 +96,10 @@ class Network {
 
     for (let i = 0; i < this.biases.length; i++) {
       const etaOverBatchSize = eta / miniBatch.length;
-      inPlaceSub(this.biases[i], ndarrayMap(nabla_b[i], (v) => v * etaOverBatchSize));
-      inPlaceSub(this.weights[i], ndarrayMap(nabla_w[i], (v) => v * etaOverBatchSize));
+      inPlaceMap(nabla_b[i], (v) => v * etaOverBatchSize);
+      inPlaceMap(nabla_w[i], (v) => v * etaOverBatchSize);
+      inPlaceSub(this.biases[i], nabla_b[i]);
+      inPlaceSub(this.weights[i], nabla_w[i]);
     }
   }
 

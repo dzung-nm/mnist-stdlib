@@ -4,7 +4,7 @@ import type { ndarray as NdArray } from '@stdlib/types/ndarray';
 import { sigmoid, sigmoidPrime } from './sigmoid.ts';
 import { boxMullerRandom } from './boxMuller.ts';
 import { createZeroCopy } from './zerosCopy.ts';
-import { Subtract, Hadamard } from './ndarrayOps.ts';
+import { Subtract } from './ndarrayOps.ts';
 import { mulNdarray } from './ndarrayMul.ts';
 import { transpose } from './transpose.ts';
 import type { TrainingItem, TestItem } from './loadMNIST.ts';
@@ -13,8 +13,16 @@ import { shuffled } from './shuffle.ts';
 import { inPlaceAdd, inPlaceSub, inPlaceMul } from './inPlaceOps.ts';
 import { inPlaceMap } from './inPlaceMap.ts';
 
+const COST_FUNCTIONS = {
+  QUADRATIC: 'quadratic',
+  CROSS_ENTROPY: 'cross-entropy',
+} as const;
+
+type CostFunction = (typeof COST_FUNCTIONS)[keyof typeof COST_FUNCTIONS];
+
 type NetworkOptions = {
   sizes: number[];
+  costFunc?: CostFunction;
 };
 
 class Network {
@@ -22,10 +30,12 @@ class Network {
   numLayers: number;
   biases: NdArray[];
   weights: NdArray[];
+  costFunc: CostFunction;
 
   constructor(options: NetworkOptions) {
     this.sizes = options.sizes;
     this.numLayers = this.sizes.length;
+    this.costFunc = options.costFunc || COST_FUNCTIONS.QUADRATIC;
 
     this.biases = Array.from({ length: this.numLayers - 1 }, (_, i) => {
       const size = this.sizes[i + 1];
@@ -70,8 +80,15 @@ class Network {
     // backward pass
     const lastActivation = activations[activations.length - 1];
     const lastZ = zs[zs.length - 1];
-    let delta = Subtract(lastActivation, y);
-    inPlaceMul(delta, sigmoidPrime(lastZ));
+    let delta: NdArray;
+    if (this.costFunc === COST_FUNCTIONS.CROSS_ENTROPY) {
+      delta = Subtract(lastActivation, y);
+    } else {
+      // Default to quadratic cost function
+      // delta = (output - y) * sigmoidPrime(z)
+      delta = Subtract(lastActivation, y);
+      inPlaceMul(delta, sigmoidPrime(lastZ));
+    }
 
     for (let l = this.numLayers - 2; l >= 0; l--) {
       inPlaceAdd(nabla_b[l], delta);
@@ -130,6 +147,9 @@ class Network {
     eta: number,
     testData?: TestItem[],
   ) {
+    console.log(
+      `Starting training for ${epochs} epochs with mini-batch size ${miniBatchSize} and learning rate ${eta}`,
+    );
     for (let epoch = 0; epoch < epochs; epoch++) {
       const timeStart = Date.now();
 
@@ -158,7 +178,11 @@ class Network {
 }
 
 if (import.meta.main) {
-  const net = new Network({ sizes: [784, 30, 10] });
+  const net = new Network({
+    sizes: [784, 30, 10],
+    costFunc: COST_FUNCTIONS.CROSS_ENTROPY,
+  });
+  console.log('Network initialized with sizes =', net.sizes, ' and cost function =', net.costFunc);
   const mnist = loadMNISTFormatted('data');
-  net.SDG(mnist.trainingData, 10, 10, 3.0, mnist.testData);
+  net.SDG(mnist.trainingData, 10, 10, 0.5, mnist.testData);
 }

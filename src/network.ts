@@ -140,16 +140,39 @@ class Network {
     return testResults.reduce((a: number, b: number) => a + b, 0);
   }
 
+  /**
+   * Detects if the training process is overfitting or stalling.
+   * * @param accuracies - Array of accuracy values (e.g., [0.52, 0.67, ...])
+   * @param patience - Number of epochs to wait for an improvement before stopping.
+   * @param minDelta - Minimum change in accuracy to be considered an improvement.
+   * @returns boolean - True if the training should be terminated.
+   */
+  shouldStopEarly(accuracies: number[], patience: number = 10, minDelta: number = 0.1): boolean {
+    if (accuracies.length <= patience) {
+      return false;
+    }
+
+    const recentAccuracies = accuracies.slice(-patience);
+    const maxRecentAccuracy = Math.max(...recentAccuracies);
+    const previousMaxAccuracy = Math.max(...accuracies.slice(0, -patience));
+
+    if (maxRecentAccuracy < previousMaxAccuracy + minDelta) {
+      console.log(`Early stopping triggered: max recent accuracy (${maxRecentAccuracy.toFixed(4)}) did 
+      not improve over previous max accuracy (${previousMaxAccuracy.toFixed(4)}) by at least ${minDelta}`);
+      return true;
+    }
+
+    return false;
+  }
+
   SDG(
     trainingData: TrainingItem[],
     epochs: number,
     miniBatchSize: number,
     eta: number,
-    testData?: TestItem[],
+    testData: TestItem[],
   ) {
-    console.log(
-      `Starting training for ${epochs} epochs with mini-batch size ${miniBatchSize} and learning rate ${eta}`,
-    );
+    const accuracies: number[] = [];
     for (let epoch = 0; epoch < epochs; epoch++) {
       const timeStart = Date.now();
 
@@ -164,25 +187,47 @@ class Network {
 
       const timeTaken = (Date.now() - timeStart) / 1000;
 
-      if (testData) {
-        const testResults = this.evaluate(testData);
-        const accuracy = (testResults / testData.length) * 100;
-        console.log(
-          `Epoch ${epoch + 1}: ${testResults} / ${testData.length} (${accuracy.toFixed(2)}%) - Time: ${timeTaken}s`,
-        );
-      } else {
-        console.log(`Epoch ${epoch + 1} completed in ${timeTaken}s`);
+      const testResults = this.evaluate(testData);
+      const accuracy = (testResults / testData.length) * 100;
+      console.log(
+        `Epoch ${epoch + 1}: ${testResults} / ${testData.length} (${accuracy.toFixed(2)}%) - Time: ${timeTaken}s`,
+      );
+
+      accuracies.push(accuracy);
+      if (this.shouldStopEarly(accuracies)) {
+        break;
       }
     }
   }
 }
 
 if (import.meta.main) {
+  console.log('================================');
+
+  // Initialize the network
   const net = new Network({
     sizes: [784, 30, 10],
     costFunc: COST_FUNCTIONS.CROSS_ENTROPY,
   });
   console.log('Network initialized with sizes =', net.sizes, ' and cost function =', net.costFunc);
+
+  // Load MNIST data
   const mnist = loadMNISTFormatted('data');
-  net.SDG(mnist.trainingData, 10, 10, 0.5, mnist.testData);
+  const trainingDataVol = 1000;
+  const trainingData = mnist.trainingData.slice(0, trainingDataVol);
+  const testData = mnist.testData;
+  console.log(
+    `Loaded MNIST data with ${trainingData.length} training samples and ${testData.length} test samples`,
+  );
+
+  // Setup training parameters
+  const epochs = 200;
+  const miniBatchSize = 10;
+  const eta = 0.5;
+
+  console.log(
+    `Starting training for ${epochs} epochs with mini-batch size ${miniBatchSize} and learning rate ${eta}`,
+  );
+  console.log('================================');
+  net.SDG(trainingData, epochs, miniBatchSize, eta, testData);
 }

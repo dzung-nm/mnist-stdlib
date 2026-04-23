@@ -1,5 +1,7 @@
+import { writeFileSync } from 'node:fs';
 import ndarray from '@stdlib/ndarray-ctor';
 import type { ndarray as NdArray } from '@stdlib/types/ndarray';
+import plot from '@stdlib/plot';
 
 import { sigmoid, sigmoidPrime } from './sigmoid.ts';
 import { boxMullerRandom } from './boxMuller.ts';
@@ -179,8 +181,8 @@ class Network {
   SDG(
     data: {
       trainingData: TrainingItem[];
-      testData: TestItem[];
       validationData: TestItem[];
+      testData: TestItem[];
     },
     params: {
       epochs: number;
@@ -188,12 +190,12 @@ class Network {
       eta: number;
     },
   ) {
-    const { trainingData, testData, validationData } = data;
+    const { trainingData, validationData, testData } = data;
     const { epochs, miniBatchSize, eta } = params;
 
-    const testAccuracies: number[] = [];
-    const validationAccuracies: number[] = [];
     const trainingAccuracies: number[] = [];
+    const validationAccuracies: number[] = [];
+    const testAccuracies: number[] = [];
 
     for (let epoch = 0; epoch < epochs; epoch++) {
       const timeStart = Date.now();
@@ -209,23 +211,35 @@ class Network {
 
       const timeTaken = (Date.now() - timeStart) / 1000;
 
-      const testResults = this.evaluate(testData);
-      const testAccuracy = (testResults / testData.length) * 100;
-      testAccuracies.push(testAccuracy);
-      const validationResults = this.evaluate(validationData);
-      const validationAccuracy = (validationResults / validationData.length) * 100;
-      validationAccuracies.push(validationAccuracy);
       const trainingResults = this.evaluateOnTraining(trainingData);
       const trainingAccuracy = (trainingResults / trainingData.length) * 100;
       trainingAccuracies.push(trainingAccuracy);
+      const validationResults = this.evaluate(validationData);
+      const validationAccuracy = (validationResults / validationData.length) * 100;
+      validationAccuracies.push(validationAccuracy);
+      const testResults = this.evaluate(testData);
+      const testAccuracy = (testResults / testData.length) * 100;
+      testAccuracies.push(testAccuracy);
       console.log(
-        `Epoch ${(epoch + 1).toString().padStart(3, '0')}: time = ${timeTaken.toFixed(3)}s, Test Accuracy: ${testAccuracy.toFixed(2)}%, Validation Accuracy: ${validationAccuracy.toFixed(2)}%, Training Accuracy: ${trainingAccuracy.toFixed(2)}%`,
+        `Epoch ${(epoch + 1).toString().padStart(3, '0')}: time = ${timeTaken.toFixed(3)}s, Training Accuracy: ${trainingAccuracy.toFixed(2)}%, Validation Accuracy: ${validationAccuracy.toFixed(2)}%, Test Accuracy: ${testAccuracy.toFixed(2)}%`,
       );
 
       if (this.shouldStopEarly(validationAccuracies)) {
         break;
       }
     }
+
+    const epochIndices = Array.from({ length: trainingAccuracies.length }, (_, i) => i + 1);
+    const plt = plot([epochIndices, epochIndices], [trainingAccuracies, testAccuracies], {
+      title: 'Accuracy on Training and Test Data',
+      xLabel: 'Epoch',
+      yLabel: 'Accuracy (%)',
+      labels: ['Training', 'Test'],
+      renderFormat: 'html',
+    });
+    const html = plt.render('html');
+    writeFileSync('plots/accuracy_plot.html', html);
+    console.log('Accuracy plot is saved to plots/accuracy_plot.html');
   }
 }
 
@@ -241,12 +255,12 @@ if (import.meta.main) {
 
   // Load MNIST data
   const mnist = loadMNISTFormatted('data');
-  const trainingDataVol = 1000;
+  const trainingDataVol = 10000;
   const trainingData = mnist.trainingData.slice(0, trainingDataVol);
-  const testData = mnist.testData;
   const validationData = mnist.validationData;
+  const testData = mnist.testData;
   console.log(
-    `Loaded MNIST data with ${trainingData.length} training samples, ${testData.length} test samples, and ${validationData.length} validation samples`,
+    `Loaded MNIST data with ${trainingData.length} training samples, ${validationData.length} validation samples, and ${testData.length} test samples`,
   );
 
   // Setup training parameters
@@ -261,8 +275,8 @@ if (import.meta.main) {
   net.SDG(
     {
       trainingData,
-      testData,
       validationData,
+      testData,
     },
     {
       epochs,

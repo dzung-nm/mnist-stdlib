@@ -13,6 +13,7 @@
     "@stdlib/ndarray-ctor": "^0.3.1",
     "@stdlib/ndarray-to-array": "^0.2.2",
     "@stdlib/ndarray-zeros": "^0.3.1",
+    "@stdlib/plot": "^0.3.3",
     "@stdlib/stdlib": "^0.3.2",
     "@stdlib/types": "^0.4.3"
   },

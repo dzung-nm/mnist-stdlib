@@ -7283,6 +7283,33 @@ __metadata:
   languageName: node
   linkType: hard
 
+"mnist-stdlib@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "mnist-stdlib@workspace:."
+  dependencies:
+    "@eslint/js": "npm:^10.0.1"
+    "@stdlib/math-base-ops-add": "npm:^0.2.2"
+    "@stdlib/math-base-ops-mul": "npm:^0.2.2"
+    "@stdlib/math-base-ops-sub": "npm:^0.2.2"
+    "@stdlib/math-base-special-exp": "npm:^0.2.5"
+    "@stdlib/ndarray-array": "npm:^0.2.3"
+    "@stdlib/ndarray-base-binary": "npm:^0.1.1"
+    "@stdlib/ndarray-ctor": "npm:^0.3.1"
+    "@stdlib/ndarray-to-array": "npm:^0.2.2"
+    "@stdlib/ndarray-zeros": "npm:^0.3.1"
+    "@stdlib/plot": "npm:^0.3.3"
+    "@stdlib/stdlib": "npm:^0.3.2"
+    "@stdlib/types": "npm:^0.4.3"
+    "@types/node": "npm:^25.5.2"
+    eslint: "npm:^10.2.0"
+    eslint-config-prettier: "npm:^10.1.8"
+    prettier: "npm:^3.8.1"
+    tsx: "npm:^4.21.0"
+    typescript: "npm:^6.0.2"
+    typescript-eslint: "npm:^8.58.1"
+  languageName: unknown
+  linkType: soft
+
 "ms@npm:2.0.0":
   version: 2.0.0
   resolution: "ms@npm:2.0.0"
@@ -7932,32 +7959,6 @@ __metadata:
   checksum: 10c0/49f0b84fc6ca55653e77752b8a61beabc09ee3dae5d965c31596225aa6ef213c5727b1d2e895b900416dc603854ba0872ac4a812c2a4ed6793a601f9c675de02
   languageName: node
   linkType: hard
-
-"typescript@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "typescript@workspace:."
-  dependencies:
-    "@eslint/js": "npm:^10.0.1"
-    "@stdlib/math-base-ops-add": "npm:^0.2.2"
-    "@stdlib/math-base-ops-mul": "npm:^0.2.2"
-    "@stdlib/math-base-ops-sub": "npm:^0.2.2"
-    "@stdlib/math-base-special-exp": "npm:^0.2.5"
-    "@stdlib/ndarray-array": "npm:^0.2.3"
-    "@stdlib/ndarray-base-binary": "npm:^0.1.1"
-    "@stdlib/ndarray-ctor": "npm:^0.3.1"
-    "@stdlib/ndarray-to-array": "npm:^0.2.2"
-    "@stdlib/ndarray-zeros": "npm:^0.3.1"
-    "@stdlib/stdlib": "npm:^0.3.2"
-    "@stdlib/types": "npm:^0.4.3"
-    "@types/node": "npm:^25.5.2"
-    eslint: "npm:^10.2.0"
-    eslint-config-prettier: "npm:^10.1.8"
-    prettier: "npm:^3.8.1"
-    tsx: "npm:^4.21.0"
-    typescript: "npm:^6.0.2"
-    typescript-eslint: "npm:^8.58.1"
-  languageName: unknown
-  linkType: soft
 
 "undici-types@npm:~7.18.0":
   version: 7.18.2

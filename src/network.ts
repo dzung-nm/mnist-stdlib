@@ -140,6 +140,17 @@ class Network {
     return testResults.reduce((a: number, b: number) => a + b, 0);
   }
 
+  evaluateOnTraining(trainingData: TrainingItem[]): number {
+    const trainingResults = trainingData.map(([x, y]) => {
+      const output = this.feedForward(x);
+      const data = Array.from(output.data as Float64Array);
+      const predicted = data.indexOf(Math.max(...data));
+      const actual = Array.from(y.data as Float64Array).indexOf(1);
+      return predicted === actual ? 1 : 0;
+    });
+    return trainingResults.reduce((a: number, b: number) => a + b, 0);
+  }
+
   /**
    * Detects if the training process is overfitting or stalling.
    * * @param accuracies - Array of accuracy values (e.g., [0.52, 0.67, ...])
@@ -182,6 +193,7 @@ class Network {
 
     const testAccuracies: number[] = [];
     const validationAccuracies: number[] = [];
+    const trainingAccuracies: number[] = [];
 
     for (let epoch = 0; epoch < epochs; epoch++) {
       const timeStart = Date.now();
@@ -203,8 +215,11 @@ class Network {
       const validationResults = this.evaluate(validationData);
       const validationAccuracy = (validationResults / validationData.length) * 100;
       validationAccuracies.push(validationAccuracy);
+      const trainingResults = this.evaluateOnTraining(trainingData);
+      const trainingAccuracy = (trainingResults / trainingData.length) * 100;
+      trainingAccuracies.push(trainingAccuracy);
       console.log(
-        `Epoch ${(epoch + 1).toString().padStart(3, '0')}: time = ${timeTaken.toFixed(3)}s, Test Accuracy: ${testAccuracy.toFixed(2)}%, Validation Accuracy: ${validationAccuracy.toFixed(2)}%`,
+        `Epoch ${(epoch + 1).toString().padStart(3, '0')}: time = ${timeTaken.toFixed(3)}s, Test Accuracy: ${testAccuracy.toFixed(2)}%, Validation Accuracy: ${validationAccuracy.toFixed(2)}%, Training Accuracy: ${trainingAccuracy.toFixed(2)}%`,
       );
 
       if (this.shouldStopEarly(validationAccuracies)) {

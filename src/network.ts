@@ -166,13 +166,23 @@ class Network {
   }
 
   SDG(
-    trainingData: TrainingItem[],
-    epochs: number,
-    miniBatchSize: number,
-    eta: number,
-    testData: TestItem[],
+    data: {
+      trainingData: TrainingItem[];
+      testData: TestItem[];
+      validationData: TestItem[];
+    },
+    params: {
+      epochs: number;
+      miniBatchSize: number;
+      eta: number;
+    },
   ) {
-    const accuracies: number[] = [];
+    const { trainingData, testData, validationData } = data;
+    const { epochs, miniBatchSize, eta } = params;
+
+    const testAccuracies: number[] = [];
+    const validationAccuracies: number[] = [];
+
     for (let epoch = 0; epoch < epochs; epoch++) {
       const timeStart = Date.now();
 
@@ -188,13 +198,16 @@ class Network {
       const timeTaken = (Date.now() - timeStart) / 1000;
 
       const testResults = this.evaluate(testData);
-      const accuracy = (testResults / testData.length) * 100;
+      const testAccuracy = (testResults / testData.length) * 100;
+      testAccuracies.push(testAccuracy);
+      const validationResults = this.evaluate(validationData);
+      const validationAccuracy = (validationResults / validationData.length) * 100;
+      validationAccuracies.push(validationAccuracy);
       console.log(
-        `Epoch ${epoch + 1}: ${testResults} / ${testData.length} (${accuracy.toFixed(2)}%) - Time: ${timeTaken}s`,
+        `Epoch ${(epoch + 1).toString().padStart(3, '0')}: time = ${timeTaken.toFixed(3)}s, Test Accuracy: ${testAccuracy.toFixed(2)}%, Validation Accuracy: ${validationAccuracy.toFixed(2)}%`,
       );
 
-      accuracies.push(accuracy);
-      if (this.shouldStopEarly(accuracies)) {
+      if (this.shouldStopEarly(validationAccuracies)) {
         break;
       }
     }
@@ -216,8 +229,9 @@ if (import.meta.main) {
   const trainingDataVol = 1000;
   const trainingData = mnist.trainingData.slice(0, trainingDataVol);
   const testData = mnist.testData;
+  const validationData = mnist.validationData;
   console.log(
-    `Loaded MNIST data with ${trainingData.length} training samples and ${testData.length} test samples`,
+    `Loaded MNIST data with ${trainingData.length} training samples, ${testData.length} test samples, and ${validationData.length} validation samples`,
   );
 
   // Setup training parameters
@@ -226,8 +240,19 @@ if (import.meta.main) {
   const eta = 0.5;
 
   console.log(
-    `Starting training for ${epochs} epochs with mini-batch size ${miniBatchSize} and learning rate ${eta}`,
+    `Starting training for ${epochs} epochs with mini-batch size = ${miniBatchSize}, learning rate = ${eta}`,
   );
   console.log('================================');
-  net.SDG(trainingData, epochs, miniBatchSize, eta, testData);
+  net.SDG(
+    {
+      trainingData,
+      testData,
+      validationData,
+    },
+    {
+      epochs,
+      miniBatchSize,
+      eta,
+    },
+  );
 }

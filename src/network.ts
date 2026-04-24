@@ -23,22 +23,51 @@ const COST_FUNCTIONS = {
 
 type CostFunction = (typeof COST_FUNCTIONS)[keyof typeof COST_FUNCTIONS];
 
+type TrainingParams = {
+  epochs: number;
+  miniBatchSize: number;
+  eta: number;
+  regularization: number;
+  stopEarly: boolean;
+};
+
+type TrainingData = {
+  trainingData: TrainingItem[];
+  validationData: TestItem[];
+  testData: TestItem[];
+};
+
 type NetworkOptions = {
   sizes: number[];
   costFunc?: CostFunction;
+  trainingParams: TrainingParams;
+  data: TrainingData;
 };
 
 class Network {
+  // Network configuration
   sizes: number[];
+  costFunc: CostFunction;
+  trainingParams: TrainingParams;
+  data: TrainingData;
+
+  // Private properties
   numLayers: number;
   biases: NdArray[];
   weights: NdArray[];
-  costFunc: CostFunction;
+
+  // For tracking accuracy over epochs
+  trainingAccuracies: number[] = [];
+  validationAccuracies: number[] = [];
+  testAccuracies: number[] = [];
 
   constructor(options: NetworkOptions) {
     this.sizes = options.sizes;
-    this.numLayers = this.sizes.length;
     this.costFunc = options.costFunc || COST_FUNCTIONS.QUADRATIC;
+    this.trainingParams = options.trainingParams;
+    this.data = options.data;
+
+    this.numLayers = this.sizes.length;
 
     this.biases = Array.from({ length: this.numLayers - 1 }, (_, i) => {
       const size = this.sizes[i + 1];
@@ -107,8 +136,10 @@ class Network {
     }
   }
 
-  updateMiniBatch(miniBatch: TrainingItem[], eta: number, regularization: number, trainingDataSize: number) {
-    // Implementation for updating the network's weights and biases using a mini-batch of training data
+  updateMiniBatch(miniBatch: TrainingItem[]) {
+    const { eta, regularization } = this.trainingParams;
+    const trainingDataSize = this.data.trainingData.length;
+
     const nabla_b = createZeroCopy(this.biases);
     const nabla_w = createZeroCopy(this.weights);
     const weightDecay = 1 - (eta * regularization) / trainingDataSize;
@@ -135,7 +166,7 @@ class Network {
     return activation;
   }
 
-  evaluate(testData: TestItem[]): number {
+  evaluateOnTestData(testData: TestItem[]): number {
     const testResults = testData.map(([x, y]) => {
       const output = this.feedForward(x);
       const data = Array.from(output.data as Float64Array);
@@ -145,7 +176,7 @@ class Network {
     return testResults.reduce((a: number, b: number) => a + b, 0);
   }
 
-  evaluateOnTraining(trainingData: TrainingItem[]): number {
+  evaluateOnTrainingData(trainingData: TrainingItem[]): number {
     const trainingResults = trainingData.map(([x, y]) => {
       const output = this.feedForward(x);
       const data = Array.from(output.data as Float64Array);
@@ -181,64 +212,32 @@ class Network {
     return false;
   }
 
-  SDG(
-    data: {
-      trainingData: TrainingItem[];
-      validationData: TestItem[];
-      testData: TestItem[];
-    },
-    params: {
-      epochs: number;
-      miniBatchSize: number;
-      eta: number;
-      regularization: number;
-      stopEarly?: boolean;
-    },
-  ) {
-    const { trainingData, validationData, testData } = data;
-    const { epochs, miniBatchSize, eta, regularization, stopEarly = true } = params;
+  calculateAccuracyAndLog(epoch: number, timeTaken: number): void {
+    const { trainingData, validationData, testData } = this.data;
 
-    const trainingAccuracies: number[] = [];
-    const validationAccuracies: number[] = [];
-    const testAccuracies: number[] = [];
+    const trainingResults = this.evaluateOnTrainingData(trainingData);
+    const trainingAccuracy = (trainingResults / trainingData.length) * 100;
+    this.trainingAccuracies.push(trainingAccuracy);
 
-    for (let epoch = 0; epoch < epochs; epoch++) {
-      const timeStart = Date.now();
+    const validationResults = this.evaluateOnTestData(validationData);
+    const validationAccuracy = (validationResults / validationData.length) * 100;
+    this.validationAccuracies.push(validationAccuracy);
 
-      const shuffledData = shuffled(trainingData);
+    const testResults = this.evaluateOnTestData(testData);
+    const testAccuracy = (testResults / testData.length) * 100;
+    this.testAccuracies.push(testAccuracy);
 
-      const miniBatches = [];
-      for (let i = 0; i < shuffledData.length; i += miniBatchSize) {
-        miniBatches.push(shuffledData.slice(i, i + miniBatchSize));
-      }
+    console.log(
+      `Epoch ${(epoch + 1).toString().padStart(3, '0')}: time = ${timeTaken.toFixed(3)}s,`,
+      `Training Accuracy: ${trainingAccuracy.toFixed(2)}%,`,
+      `Validation Accuracy: ${validationAccuracy.toFixed(2)}%,`,
+      `\x1b[90mTest Accuracy: ${testAccuracy.toFixed(2)}%\x1b[0m`,
+    );
+  }
 
-      miniBatches.forEach((miniBatch) => this.updateMiniBatch(miniBatch, eta, regularization, trainingData.length));
-
-      const timeTaken = (Date.now() - timeStart) / 1000;
-
-      const trainingResults = this.evaluateOnTraining(trainingData);
-      const trainingAccuracy = (trainingResults / trainingData.length) * 100;
-      trainingAccuracies.push(trainingAccuracy);
-      const validationResults = this.evaluate(validationData);
-      const validationAccuracy = (validationResults / validationData.length) * 100;
-      validationAccuracies.push(validationAccuracy);
-      const testResults = this.evaluate(testData);
-      const testAccuracy = (testResults / testData.length) * 100;
-      testAccuracies.push(testAccuracy);
-      console.log(
-        `Epoch ${(epoch + 1).toString().padStart(3, '0')}: time = ${timeTaken.toFixed(3)}s,`,
-        `Training Accuracy: ${trainingAccuracy.toFixed(2)}%,`,
-        `Validation Accuracy: ${validationAccuracy.toFixed(2)}%,`,
-        `\x1b[90mTest Accuracy: ${testAccuracy.toFixed(2)}%\x1b[0m`,
-      );
-
-      if (stopEarly && this.shouldStopEarly(validationAccuracies)) {
-        break;
-      }
-    }
-
-    const epochIndices = Array.from({ length: trainingAccuracies.length }, (_, i) => i + 1);
-    const plt = plot([epochIndices, epochIndices], [trainingAccuracies, testAccuracies], {
+  drawPlots() {
+    const epochIndices = Array.from({ length: this.trainingAccuracies.length }, (_, i) => i + 1);
+    const plt = plot([epochIndices, epochIndices], [this.trainingAccuracies, this.testAccuracies], {
       title: 'Accuracy on Training and Test Data',
       xLabel: 'Epoch',
       yLabel: 'Accuracy (%)',
@@ -249,55 +248,71 @@ class Network {
     writeFileSync('results/accuracy_plot.html', html);
     console.log('Accuracy plot is saved to results/accuracy_plot.html');
   }
+
+  SDG() {
+    const { epochs, miniBatchSize, stopEarly } = this.trainingParams;
+
+    this.trainingAccuracies = [];
+    this.validationAccuracies = [];
+    this.testAccuracies = [];
+
+    for (let epoch = 0; epoch < epochs; epoch++) {
+      const timeStart = Date.now();
+
+      const miniBatches = [];
+      const shuffledData = shuffled(this.data.trainingData);
+      for (let i = 0; i < shuffledData.length; i += miniBatchSize) {
+        miniBatches.push(shuffledData.slice(i, i + miniBatchSize));
+      }
+
+      miniBatches.forEach((miniBatch) => this.updateMiniBatch(miniBatch));
+
+      const timeTaken = (Date.now() - timeStart) / 1000;
+
+      this.calculateAccuracyAndLog(epoch, timeTaken);
+
+      if (stopEarly && this.shouldStopEarly(this.validationAccuracies)) {
+        break;
+      }
+    }
+
+    this.drawPlots();
+  }
 }
 
 if (import.meta.main) {
   console.log('================================');
 
+  // Load MNIST data
+  const mnist = loadMNISTFormatted('data');
+
   // Initialize the network
   const net = new Network({
     sizes: [784, 30, 10],
     costFunc: COST_FUNCTIONS.CROSS_ENTROPY,
+    trainingParams: {
+      epochs: 200,
+      miniBatchSize: 10,
+      eta: 0.5, // Learning rate
+      regularization: 0.1, // L2 regularization parameter, turn it off by setting to 0
+      stopEarly: true, // Enable early stopping based on validation accuracy
+    },
+    data: {
+      trainingData: mnist.trainingData.slice(0, 1000), // Use a smaller subset of training data for faster training during development
+      validationData: mnist.validationData,
+      testData: mnist.testData,
+    },
   });
+
   console.log('Network initialized with sizes =', net.sizes, ' and cost function =', net.costFunc);
-
-  // Load MNIST data
-  const mnist = loadMNISTFormatted('data');
-  const trainingDataVol = 50000; // Use a smaller subset of training data for faster training during development
-  const trainingData = mnist.trainingData.slice(0, trainingDataVol);
-  const validationData = mnist.validationData;
-  const testData = mnist.testData;
+  console.log('Training parameters:', net.trainingParams);
   console.log(
     coloredLabel(
-      `Loaded MNIST data with ${trainingData.length} training samples, ${validationData.length} validation samples, and ${testData.length} test samples`,
+      `Loaded MNIST data with ${net.data.trainingData.length} training samples, ${net.data.validationData.length} validation samples, and ${net.data.testData.length} test samples`,
     ),
   );
 
-  // Setup training parameters
-  const epochs = 30;
-  const miniBatchSize = 10;
-  const eta = 0.5;
-  const regularization = 5.0; // L2 regularization parameter, turn it off by setting to 0
-  const stopEarly = false; // Enable early stopping based on validation accuracy
-
-  console.log(
-    coloredLabel(
-      `Starting training for ${epochs} epochs with mini-batch size = ${miniBatchSize}, learning rate = ${eta}, L2 regularization = ${regularization}`,
-    ),
-  );
   console.log('================================');
-  net.SDG(
-    {
-      trainingData,
-      validationData,
-      testData,
-    },
-    {
-      epochs,
-      miniBatchSize,
-      eta,
-      regularization,
-      stopEarly,
-    },
-  );
+
+  net.SDG();
 }

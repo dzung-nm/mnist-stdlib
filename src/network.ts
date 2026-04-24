@@ -14,6 +14,7 @@ import { loadMNISTFormatted } from './loadMNIST.ts';
 import { shuffled } from './shuffle.ts';
 import { inPlaceAdd, inPlaceSub, inPlaceMul } from './inPlaceOps.ts';
 import { inPlaceMap } from './inPlaceMap.ts';
+import { coloredLabel } from './utils.ts';
 
 const COST_FUNCTIONS = {
   QUADRATIC: 'quadratic',
@@ -106,10 +107,11 @@ class Network {
     }
   }
 
-  updateMiniBatch(miniBatch: TrainingItem[], eta: number) {
+  updateMiniBatch(miniBatch: TrainingItem[], eta: number, regularization: number, trainingDataSize: number) {
     // Implementation for updating the network's weights and biases using a mini-batch of training data
     const nabla_b = createZeroCopy(this.biases);
     const nabla_w = createZeroCopy(this.weights);
+    const weightDecay = 1 - (eta * regularization) / trainingDataSize;
 
     miniBatch.forEach(([x, y]) => this.backPropagate(x, y, { nabla_b, nabla_w }));
 
@@ -118,6 +120,7 @@ class Network {
       inPlaceMap(nabla_b[i], (v) => v * etaOverBatchSize);
       inPlaceMap(nabla_w[i], (v) => v * etaOverBatchSize);
       inPlaceSub(this.biases[i], nabla_b[i]);
+      inPlaceMap(this.weights[i], (v) => v * weightDecay);
       inPlaceSub(this.weights[i], nabla_w[i]);
     }
   }
@@ -160,7 +163,7 @@ class Network {
    * @param minDelta - Minimum change in accuracy to be considered an improvement.
    * @returns boolean - True if the training should be terminated.
    */
-  shouldStopEarly(accuracies: number[], patience: number = 10, minDelta: number = 0.1): boolean {
+  shouldStopEarly(accuracies: number[], patience: number = 20, minDelta: number = 0.1): boolean {
     if (accuracies.length <= patience) {
       return false;
     }
@@ -188,10 +191,12 @@ class Network {
       epochs: number;
       miniBatchSize: number;
       eta: number;
+      regularization: number;
+      stopEarly?: boolean;
     },
   ) {
     const { trainingData, validationData, testData } = data;
-    const { epochs, miniBatchSize, eta } = params;
+    const { epochs, miniBatchSize, eta, regularization, stopEarly = true } = params;
 
     const trainingAccuracies: number[] = [];
     const validationAccuracies: number[] = [];
@@ -207,7 +212,7 @@ class Network {
         miniBatches.push(shuffledData.slice(i, i + miniBatchSize));
       }
 
-      miniBatches.forEach((miniBatch) => this.updateMiniBatch(miniBatch, eta));
+      miniBatches.forEach((miniBatch) => this.updateMiniBatch(miniBatch, eta, regularization, trainingData.length));
 
       const timeTaken = (Date.now() - timeStart) / 1000;
 
@@ -221,10 +226,13 @@ class Network {
       const testAccuracy = (testResults / testData.length) * 100;
       testAccuracies.push(testAccuracy);
       console.log(
-        `Epoch ${(epoch + 1).toString().padStart(3, '0')}: time = ${timeTaken.toFixed(3)}s, Training Accuracy: ${trainingAccuracy.toFixed(2)}%, Validation Accuracy: ${validationAccuracy.toFixed(2)}%, Test Accuracy: ${testAccuracy.toFixed(2)}%`,
+        `Epoch ${(epoch + 1).toString().padStart(3, '0')}: time = ${timeTaken.toFixed(3)}s,`,
+        `Training Accuracy: ${trainingAccuracy.toFixed(2)}%,`,
+        `Validation Accuracy: ${validationAccuracy.toFixed(2)}%,`,
+        `\x1b[90mTest Accuracy: ${testAccuracy.toFixed(2)}%\x1b[0m`,
       );
 
-      if (this.shouldStopEarly(validationAccuracies)) {
+      if (stopEarly && this.shouldStopEarly(validationAccuracies)) {
         break;
       }
     }
@@ -238,8 +246,8 @@ class Network {
       renderFormat: 'html',
     });
     const html = plt.render('html');
-    writeFileSync('plots/accuracy_plot.html', html);
-    console.log('Accuracy plot is saved to plots/accuracy_plot.html');
+    writeFileSync('results/accuracy_plot.html', html);
+    console.log('Accuracy plot is saved to results/accuracy_plot.html');
   }
 }
 
@@ -255,21 +263,27 @@ if (import.meta.main) {
 
   // Load MNIST data
   const mnist = loadMNISTFormatted('data');
-  const trainingDataVol = 10000;
+  const trainingDataVol = 50000; // Use a smaller subset of training data for faster training during development
   const trainingData = mnist.trainingData.slice(0, trainingDataVol);
   const validationData = mnist.validationData;
   const testData = mnist.testData;
   console.log(
-    `Loaded MNIST data with ${trainingData.length} training samples, ${validationData.length} validation samples, and ${testData.length} test samples`,
+    coloredLabel(
+      `Loaded MNIST data with ${trainingData.length} training samples, ${validationData.length} validation samples, and ${testData.length} test samples`,
+    ),
   );
 
   // Setup training parameters
-  const epochs = 200;
+  const epochs = 30;
   const miniBatchSize = 10;
   const eta = 0.5;
+  const regularization = 5.0; // L2 regularization parameter, turn it off by setting to 0
+  const stopEarly = false; // Enable early stopping based on validation accuracy
 
   console.log(
-    `Starting training for ${epochs} epochs with mini-batch size = ${miniBatchSize}, learning rate = ${eta}`,
+    coloredLabel(
+      `Starting training for ${epochs} epochs with mini-batch size = ${miniBatchSize}, learning rate = ${eta}, L2 regularization = ${regularization}`,
+    ),
   );
   console.log('================================');
   net.SDG(
@@ -282,6 +296,8 @@ if (import.meta.main) {
       epochs,
       miniBatchSize,
       eta,
+      regularization,
+      stopEarly,
     },
   );
 }

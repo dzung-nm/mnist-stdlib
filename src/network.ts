@@ -27,7 +27,8 @@ type TrainingParams = {
   epochs: number;
   miniBatchSize: number;
   eta: number;
-  regularization: number;
+  regularizationL1?: number;
+  regularizationL2?: number;
   stopEarly: boolean;
 };
 
@@ -137,12 +138,11 @@ class Network {
   }
 
   updateMiniBatch(miniBatch: TrainingItem[]) {
-    const { eta, regularization } = this.trainingParams;
+    const { eta, regularizationL1, regularizationL2 } = this.trainingParams;
     const trainingDataSize = this.data.trainingData.length;
 
     const nabla_b = createZeroCopy(this.biases);
     const nabla_w = createZeroCopy(this.weights);
-    const weightDecay = 1 - (eta * regularization) / trainingDataSize;
 
     miniBatch.forEach(([x, y]) => this.backPropagate(x, y, { nabla_b, nabla_w }));
 
@@ -151,7 +151,24 @@ class Network {
       inPlaceMap(nabla_b[i], (v) => v * etaOverBatchSize);
       inPlaceMap(nabla_w[i], (v) => v * etaOverBatchSize);
       inPlaceSub(this.biases[i], nabla_b[i]);
-      inPlaceMap(this.weights[i], (v) => v * weightDecay);
+
+      // Apply regularizations to weights before updating
+      if (typeof regularizationL1 === 'number' && typeof regularizationL2 === 'number') {
+        const weightDecay = 1 - (eta * regularizationL2) / trainingDataSize;
+        // Apply both L1 and L2 regularization
+        inPlaceMap(
+          this.weights[i],
+          (v) => v * weightDecay - (Math.sign(v) * eta * regularizationL1) / trainingDataSize,
+        );
+      } else if (typeof regularizationL2 === 'number') {
+        // Apply L2 regularization only
+        const weightDecay = 1 - (eta * regularizationL2) / trainingDataSize;
+        inPlaceMap(this.weights[i], (v) => v * weightDecay);
+      } else if (typeof regularizationL1 === 'number') {
+        // Apply L1 regularization only
+        inPlaceMap(this.weights[i], (v) => v - (Math.sign(v) * eta * regularizationL1) / trainingDataSize);
+      }
+
       inPlaceSub(this.weights[i], nabla_w[i]);
     }
   }
@@ -294,7 +311,8 @@ if (import.meta.main) {
       epochs: 200,
       miniBatchSize: 10,
       eta: 0.5, // Learning rate
-      regularization: 0.1, // L2 regularization parameter, turn it off by setting to 0
+      regularizationL1: 0.1, // L1 regularization parameter
+      // regularizationL2: 0.1, // L2 regularization parameter
       stopEarly: true, // Enable early stopping based on validation accuracy
     },
     data: {

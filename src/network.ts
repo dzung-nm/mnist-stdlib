@@ -23,6 +23,14 @@ const COST_FUNCTIONS = {
 
 type CostFunction = (typeof COST_FUNCTIONS)[keyof typeof COST_FUNCTIONS];
 
+const WEIGHT_INIT_METHODS = {
+  STANDARD: 'standard',
+  XAVIER: 'xavier',
+  HE: 'he',
+} as const;
+
+type WeightInitMethod = (typeof WEIGHT_INIT_METHODS)[keyof typeof WEIGHT_INIT_METHODS];
+
 type TrainingParams = {
   epochs: number;
   miniBatchSize: number;
@@ -41,6 +49,7 @@ type TrainingData = {
 type NetworkOptions = {
   sizes: number[];
   costFunc?: CostFunction;
+  weightInitMethod?: WeightInitMethod;
   trainingParams: TrainingParams;
   data: TrainingData;
 };
@@ -49,13 +58,14 @@ class Network {
   // Network configuration
   sizes: number[];
   costFunc: CostFunction;
+  weightInitMethod: WeightInitMethod;
   trainingParams: TrainingParams;
   data: TrainingData;
 
   // Private properties
   numLayers: number;
-  biases: NdArray[];
-  weights: NdArray[];
+  biases: NdArray[] = [];
+  weights: NdArray[] = [];
 
   // For tracking accuracy over epochs
   trainingAccuracies: number[] = [];
@@ -65,11 +75,15 @@ class Network {
   constructor(options: NetworkOptions) {
     this.sizes = options.sizes;
     this.costFunc = options.costFunc || COST_FUNCTIONS.QUADRATIC;
+    this.weightInitMethod = options.weightInitMethod || WEIGHT_INIT_METHODS.STANDARD;
     this.trainingParams = options.trainingParams;
     this.data = options.data;
 
     this.numLayers = this.sizes.length;
+    this.weightInitializer();
+  }
 
+  weightInitializer() {
     this.biases = Array.from({ length: this.numLayers - 1 }, (_, i) => {
       const size = this.sizes[i + 1];
       return ndarray(
@@ -82,12 +96,22 @@ class Network {
       );
     });
 
+    const randomWeight = (rows: number, cols: number) => {
+      const scale =
+        this.weightInitMethod === WEIGHT_INIT_METHODS.XAVIER
+          ? Math.sqrt(1 / cols)
+          : this.weightInitMethod === WEIGHT_INIT_METHODS.HE
+          ? Math.sqrt(2 / cols)
+          : 1;
+      return Array.from({ length: rows * cols }, () => boxMullerRandom() * scale);
+    };
+
     this.weights = Array.from({ length: this.numLayers - 1 }, (_, i) => {
       const rows = this.sizes[i + 1];
       const cols = this.sizes[i];
       return ndarray(
         'float64',
-        Array.from({ length: rows * cols }, () => boxMullerRandom()),
+        randomWeight(rows, cols),
         [rows, cols],
         [cols, 1],
         0,
@@ -317,22 +341,23 @@ if (import.meta.main) {
   const net = new Network({
     sizes: [784, 30, 10],
     costFunc: COST_FUNCTIONS.CROSS_ENTROPY,
+    weightInitMethod: WEIGHT_INIT_METHODS.XAVIER,
     trainingParams: {
       epochs: 200,
       miniBatchSize: 10,
       eta: 0.5, // Learning rate
-      regularizationL1: 0.1, // L1 regularization parameter
-      regularizationL2: 0.1, // L2 regularization parameter
+      regularizationL1: 1, // L1 regularization parameter
+      regularizationL2: 1, // L2 regularization parameter
       stopEarly: true, // Enable early stopping based on validation accuracy
     },
     data: {
-      trainingData: mnist.trainingData.slice(0, 1000), // Use a smaller subset of training data for faster training during development
+      trainingData: mnist.trainingData.slice(0, 10000), // Use a smaller subset of training data for faster training during development
       validationData: mnist.validationData,
       testData: mnist.testData,
     },
   });
 
-  console.log('Network initialized with sizes =', net.sizes, ' and cost function =', net.costFunc);
+  console.log('Network initialized with sizes =', net.sizes, ' and cost function =', net.costFunc, 'and weight initialization method =', net.weightInitMethod);
   console.log('Training parameters:', net.trainingParams);
   console.log(
     coloredLabel(

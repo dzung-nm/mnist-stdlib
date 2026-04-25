@@ -166,7 +166,10 @@ class Network {
         inPlaceMap(this.weights[i], (v) => v * weightDecay);
       } else if (typeof regularizationL1 === 'number') {
         // Apply L1 regularization only
-        inPlaceMap(this.weights[i], (v) => v - (Math.sign(v) * eta * regularizationL1) / trainingDataSize);
+        inPlaceMap(
+          this.weights[i],
+          (v) => v - (Math.sign(v) * eta * regularizationL1) / trainingDataSize,
+        );
       }
 
       inPlaceSub(this.weights[i], nabla_w[i]);
@@ -238,16 +241,23 @@ class Network {
 
     const validationResults = this.evaluateOnTestData(validationData);
     const validationAccuracy = (validationResults / validationData.length) * 100;
+    const isNewValidationRecord =
+      this.validationAccuracies.length === 0 ||
+      validationAccuracy > Math.max(...this.validationAccuracies);
     this.validationAccuracies.push(validationAccuracy);
 
     const testResults = this.evaluateOnTestData(testData);
     const testAccuracy = (testResults / testData.length) * 100;
     this.testAccuracies.push(testAccuracy);
 
+    const validationLabel = isNewValidationRecord
+      ? `\x1b[92m\x1b[1mValidation Accuracy: ${validationAccuracy.toFixed(2)}%\x1b[0m`
+      : `Validation Accuracy: ${validationAccuracy.toFixed(2)}%`;
+
     console.log(
       `Epoch ${(epoch + 1).toString().padStart(3, '0')}: time = ${timeTaken.toFixed(3)}s,`,
       `Training Accuracy: ${trainingAccuracy.toFixed(2)}%,`,
-      `Validation Accuracy: ${validationAccuracy.toFixed(2)}%,`,
+      `${validationLabel},`,
       `\x1b[90mTest Accuracy: ${testAccuracy.toFixed(2)}%\x1b[0m`,
     );
   }
@@ -312,7 +322,7 @@ if (import.meta.main) {
       miniBatchSize: 10,
       eta: 0.5, // Learning rate
       regularizationL1: 0.1, // L1 regularization parameter
-      // regularizationL2: 0.1, // L2 regularization parameter
+      regularizationL2: 0.1, // L2 regularization parameter
       stopEarly: true, // Enable early stopping based on validation accuracy
     },
     data: {

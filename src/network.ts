@@ -32,12 +32,14 @@ const WEIGHT_INIT_METHODS = {
 type WeightInitMethod = (typeof WEIGHT_INIT_METHODS)[keyof typeof WEIGHT_INIT_METHODS];
 
 type TrainingParams = {
-  epochs: number;
+  maxEpochs: number;
   miniBatchSize: number;
   eta: number;
   regularizationL1?: number;
   regularizationL2?: number;
   stopEarly: boolean;
+  stopEarlyPatience?: number;
+  stopEarlyMinDelta?: number;
 };
 
 type TrainingData = {
@@ -101,22 +103,15 @@ class Network {
         this.weightInitMethod === WEIGHT_INIT_METHODS.XAVIER
           ? Math.sqrt(1 / cols)
           : this.weightInitMethod === WEIGHT_INIT_METHODS.HE
-          ? Math.sqrt(2 / cols)
-          : 1;
+            ? Math.sqrt(2 / cols)
+            : 1;
       return Array.from({ length: rows * cols }, () => boxMullerRandom() * scale);
     };
 
     this.weights = Array.from({ length: this.numLayers - 1 }, (_, i) => {
       const rows = this.sizes[i + 1];
       const cols = this.sizes[i];
-      return ndarray(
-        'float64',
-        randomWeight(rows, cols),
-        [rows, cols],
-        [cols, 1],
-        0,
-        'row-major',
-      );
+      return ndarray('float64', randomWeight(rows, cols), [rows, cols], [cols, 1], 0, 'row-major');
     });
   }
 
@@ -231,14 +226,10 @@ class Network {
     return trainingResults.reduce((a: number, b: number) => a + b, 0);
   }
 
-  /**
-   * Detects if the training process is overfitting or stalling.
-   * * @param accuracies - Array of accuracy values (e.g., [0.52, 0.67, ...])
-   * @param patience - Number of epochs to wait for an improvement before stopping.
-   * @param minDelta - Minimum change in accuracy to be considered an improvement.
-   * @returns boolean - True if the training should be terminated.
-   */
-  shouldStopEarly(accuracies: number[], patience: number = 20, minDelta: number = 0.1): boolean {
+  shouldStopEarly(accuracies: number[]): boolean {
+    const patience = this.trainingParams.stopEarlyPatience ?? 20;
+    const minDelta = this.trainingParams.stopEarlyMinDelta ?? 0.1;
+
     if (accuracies.length <= patience) {
       return false;
     }
@@ -248,8 +239,10 @@ class Network {
     const previousMaxAccuracy = Math.max(...accuracies.slice(0, -patience));
 
     if (maxRecentAccuracy < previousMaxAccuracy + minDelta) {
-      console.log(`Early stopping triggered: max recent accuracy (${maxRecentAccuracy.toFixed(4)}) did 
-      not improve over previous max accuracy (${previousMaxAccuracy.toFixed(4)}) by at least ${minDelta}`);
+      console.log(
+        `Early stopping triggered: max recent accuracy (${maxRecentAccuracy.toFixed(4)}) 
+        did not improve over previous max accuracy (${previousMaxAccuracy.toFixed(4)}) by at least ${minDelta}`,
+      );
       return true;
     }
 
@@ -301,13 +294,13 @@ class Network {
   }
 
   SDG() {
-    const { epochs, miniBatchSize, stopEarly } = this.trainingParams;
+    const { maxEpochs, miniBatchSize, stopEarly } = this.trainingParams;
 
     this.trainingAccuracies = [];
     this.validationAccuracies = [];
     this.testAccuracies = [];
 
-    for (let epoch = 0; epoch < epochs; epoch++) {
+    for (let epoch = 0; epoch < maxEpochs; epoch++) {
       const timeStart = Date.now();
 
       const miniBatches = [];
@@ -343,12 +336,14 @@ if (import.meta.main) {
     costFunc: COST_FUNCTIONS.CROSS_ENTROPY,
     weightInitMethod: WEIGHT_INIT_METHODS.XAVIER,
     trainingParams: {
-      epochs: 200,
+      maxEpochs: 200,
       miniBatchSize: 10,
       eta: 0.5, // Learning rate
       regularizationL1: 1, // L1 regularization parameter
       regularizationL2: 1, // L2 regularization parameter
       stopEarly: true, // Enable early stopping based on validation accuracy
+      stopEarlyPatience: 20, // Number of epochs to wait for improvement before stopping
+      stopEarlyMinDelta: 0.1, // Minimum improvement in validation accuracy to reset patience
     },
     data: {
       trainingData: mnist.trainingData.slice(0, 10000), // Use a smaller subset of training data for faster training during development
@@ -357,7 +352,14 @@ if (import.meta.main) {
     },
   });
 
-  console.log('Network initialized with sizes =', net.sizes, ' and cost function =', net.costFunc, 'and weight initialization method =', net.weightInitMethod);
+  console.log(
+    'Network initialized with sizes =',
+    net.sizes,
+    ' and cost function =',
+    net.costFunc,
+    'and weight initialization method =',
+    net.weightInitMethod,
+  );
   console.log('Training parameters:', net.trainingParams);
   console.log(
     coloredLabel(

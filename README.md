@@ -8,3 +8,20 @@ A TypeScript implementation of a neural network for MNIST digit recognition, bui
 - `src/loadMNIST.ts`: MNIST dataset loading utilities
 - `data/`: Training and test data directory
 - `results/`: Output visualization and metrics
+
+## Getting Started
+
+### Prerequisites
+
+Before running the program, you may need to extract the training and test data:
+
+1. Navigate to the `data/` directory
+2. Extract the `Archive.zip` file - it contains the required `*.bin` data files
+
+### Running the Program
+
+To run the neural network:
+
+```bash
+node ./src/network.ts
+```
